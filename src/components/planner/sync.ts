@@ -14,8 +14,8 @@
  * belong to one device (Health Connect switch, theme) stay on the device.
  */
 import { initializeApp, type FirebaseApp } from "firebase/app";
-import { createUserWithEmailAndPassword, getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
-import { doc, getDoc, getFirestore, onSnapshot, setDoc, type Firestore, type Unsubscribe } from "firebase/firestore";
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, onSnapshot, setDoc, type Firestore, type Unsubscribe } from "firebase/firestore";
 import { FIREBASE_CONFIG } from "./firebaseConfig";
 import { STORES } from "./kv";
 import { KEY as DAY_KEY, reloadDay } from "./store";
@@ -100,7 +100,13 @@ async function push(keys?: string[]) {
   const send = (keys ?? Object.keys(local)).filter((k) => local[k] != null);
   if (!send.length) return;
   const keysField: Remote = {};
-  send.forEach((k) => (keysField[k] = { v: local[k], t: m[k]?.t ?? Date.now() }));
+  const now = Date.now();
+  send.forEach((k) => {
+    // a key stamped 0 (account wins on sign in) that the account doesn't have yet goes up as new
+    if (!m[k]?.t) m[k] = { t: now, h: hash(local[k]) };
+    keysField[k] = { v: local[k], t: m[k].t };
+  });
+  writeMeta(m);
   try {
     emit({ state: "syncing" });
     await setDoc(profileDoc(), { keys: keysField }, { merge: true });
@@ -126,7 +132,8 @@ function apply(remote: Remote) {
   let setupArrived = false;
   Object.entries(remote).forEach(([k, r]) => {
     if (LOCAL_ONLY.includes(k)) return;
-    if ((m[k]?.t ?? 0) >= r.t) return;
+    // take the account's copy when it is newer, or when this device has no copy at all
+    if (localStorage.getItem(ns(k, id)) != null && (m[k]?.t ?? 0) >= r.t) return;
     if (k === "dp_setup" && localStorage.getItem(ns(k, id)) !== "1") setupArrived = true;
     localStorage.setItem(ns(k, id), r.v);
     m[k] = { t: r.t, h: hash(r.v) };
@@ -157,10 +164,15 @@ function listen() {
   );
 }
 
-/** Profiles made on the other device appear here too. */
-async function mergeProfiles() {
-  const snap = await getDoc(doc(db!, "users", user!.uid)).catch(() => null);
-  const remote = (snap?.data()?.profiles ?? []) as Profile[];
+let unsubProfiles: Unsubscribe | null = null;
+
+/** Profiles made on the other device appear here too, live. */
+function watchProfiles() {
+  unsubProfiles?.();
+  unsubProfiles = onSnapshot(doc(db!, "users", user!.uid), (snap) => addProfiles((snap.data()?.profiles ?? []) as Profile[]), () => {});
+}
+
+function addProfiles(remote: Profile[]) {
   if (!remote.length) return;
   const local = profiles();
   const merged = [...local, ...remote.filter((r) => !local.some((l) => l.id === r.id))];
@@ -174,6 +186,12 @@ export function startSync() {
   }
   app = initializeApp(FIREBASE_CONFIG!);
   db = getFirestore(app);
+  // local testing only: a page can ask for the Firebase emulators before the planner starts
+  const emu = (globalThis as { __DP_EMULATOR__?: string }).__DP_EMULATOR__;
+  if (emu) {
+    connectAuthEmulator(getAuth(app), `http://${emu}:9099`, { disableWarnings: true });
+    connectFirestoreEmulator(db, emu, 8080);
+  }
   scan(); // note local changes made while signed out
   window.addEventListener("dp-change", schedule);
   window.addEventListener("online", schedule);
@@ -182,14 +200,17 @@ export function startSync() {
     user = u;
     if (!u) {
       unsub?.();
+      unsubProfiles?.();
       emit({ state: "signed-out", email: undefined });
       firstSnap?.();
       firstSnap = null;
       return;
     }
     emit({ state: "syncing", email: u.email ?? undefined });
-    await mergeProfiles();
+    const first = await getDoc(doc(db!, "users", u.uid)).catch(() => null);
+    addProfiles((first?.data()?.profiles ?? []) as Profile[]);
     listen();
+    watchProfiles();
   });
   setTimeout(() => (firstSnap?.(), (firstSnap = null)), 5000); // never hold the planner back for long
 }
@@ -204,6 +225,7 @@ export async function signIn(email: string, password: string, create: boolean, k
   const auth = getAuth(app!);
   const cred = create ? await createUserWithEmailAndPassword(auth, email, password) : await signInWithEmailAndPassword(auth, email, password);
   user = cred.user;
+  if (create) keep = "device"; // a brand new account has nothing to keep, so this device's planner goes up
   if (keep === "device") {
     // stamp every local key as new, so they win over the account's copy
     const m = readMeta();

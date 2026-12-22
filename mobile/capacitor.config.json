@@ -1,0 +1,14 @@
+{
+  "appId": "com.bk.dayplanner",
+  "appName": "Day Planner",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#f2f4fa"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DEFAULT"
+    }
+  }
+}

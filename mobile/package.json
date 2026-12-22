@@ -1,0 +1,18 @@
+{
+  "name": "planner-android",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "web": "mkdir -p www && sed 's/, viewport-fit=cover//' ../dist/planner.html > www/index.html && cp privacypolicy.html www/privacypolicy.html",
+    "sync": "npm run web && npx cap sync android",
+    "apk": "npm run sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/cli": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/filesystem": "8.1.7",
+    "@capacitor/share": "8.0.4",
+    "@capgo/capacitor-health": "8.14.1"
+  }
+}

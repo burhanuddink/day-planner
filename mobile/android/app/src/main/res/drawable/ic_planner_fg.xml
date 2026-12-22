@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Day Planner icon: a sun rising over two hills, in the planner's colours -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFC53D" android:pathData="M54,30a16,16 0,1 1,-0.01 0z"/>
+    <path android:fillColor="#7C9BFF" android:pathData="M18,74 C30,58 42,56 54,64 C64,56 78,56 90,70 L90,82 L18,82 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M18,80 C32,68 46,68 60,76 C70,70 82,70 90,76 L90,86 L18,86 Z"/>
+</vector>
